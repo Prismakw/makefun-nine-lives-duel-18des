@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nine Lives Duel</title>
+<style>
+body{margin:0;font-family:system-ui,sans-serif;background:radial-gradient(circle at 50% 30%,#0d6b66,#042f2e);color:#fff;text-align:center;min-height:100vh}
+h1{margin:12px 0 4px;font-size:42px;text-shadow:0 3px 0 #0008}
+.bar{display:flex;gap:18px;justify-content:center;flex-wrap:wrap;font-size:20px;font-weight:700}
+#lanes{display:flex;gap:14px;justify-content:center;margin:14px;flex-wrap:wrap}
+.lane{background:#0b5754cc;border:3px solid #7fe7dc;border-radius:16px;width:300px;min-height:185px;padding:10px;cursor:pointer}
+.lane:hover{border-color:#ffe98a}
+.card{display:inline-block;background:#fff;color:#123;border-radius:12px;padding:14px 10px;margin:5px;width:60px;font-weight:800;cursor:pointer;box-shadow:0 4px 10px #0008;transition:transform .15s}
+.card:hover{transform:translateY(-5px)}
+.card small{display:block;font-weight:600}
+.enemy{background:#ffd6d6;cursor:default}
+.sel{outline:5px solid gold;transform:translateY(-8px)}
+button{font-size:17px;padding:10px 18px;border-radius:999px;border:0;margin:5px;cursor:pointer;background:#ffe98a;font-weight:700}
+#msg{font-size:22px;min-height:32px;color:#ffe98a;font-weight:700}
+.panel{max-width:920px;margin:10px auto;background:#0006;border-radius:14px;padding:12px;line-height:1.45}
+.overlay{position:fixed;inset:0;background:#042f2ee8;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:5}
+.overlay h2{font-size:56px;margin:8px}
+.overlay p{font-size:22px;max-width:640px}
+.hidden{display:none}
+</style></head><body>
+<div id="title" class="overlay">
+<h2>🐱 Nine Lives Duel</h2>
+<p>Outplay the rival cat over 3 lanes. Match suits for combo power, spend energy on specials, and take all 9 of the rival's lives before yours run out.</p>
+<button onclick="startGame()">▶ Start duel</button>
+</div>
+<div id="end" class="overlay hidden">
+<h2 id="endTitle"></h2><p id="endText"></p>
+<button onclick="startGame()">↻ Play again</button>
+</div>
+<h1>🐱 Nine Lives Duel</h1>
+<div class="bar"><span id="round"></span><span id="plives"></span><span id="elives"></span><span id="energy"></span><span id="deck"></span></div>
+<p id="msg"></p>
+<div id="lanes"></div>
+<h2>Your hand — click a card, then a lane</h2>
+<div id="hand"></div>
+<div>
+<button onclick="discardSel()">Discard selected (+1 energy)</button>
+<button onclick="pass()">Pass / Resolve round</button>
+<button onclick="startGame()">Restart</button>
+</div>
+<div class="panel"><b>How to play:</b> Play cards to 3 lanes. Matching suit in a lane adds combo power.
+Specials cost 1 energy: Scratch destroys the strongest rival card, Nap heals 2 lives, Zoomies draws 2, Hairball makes the rival discard.
+Higher total lane power deals the difference in damage. First to lose all 9 lives loses.</div>
+<script>
+const suits=[['Paw','🐾','#e07a2f'],['Fish','🐟','#2f7fe0'],['Yarn','🧶','#c93a7a'],['Moon','🌙','#6a4fd0']];
+let deck,hand,enemy,lanes,pl,el,en,sel,over,round;
+function makeDeck(){
+  const d=[];
+  for(const s of suits)for(let v=1;v<=9;v++)d.push({v,s:s[0],i:s[1],c:s[2]});
+  for(const n of['Scratch','Nap','Zoomies','Hairball'])d.push({v:0,s:n,i:'✨',c:'#b8860b',special:n});
+  for(let i=d.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[d[i],d[j]]=[d[j],d[i]]}
+  return d;
+}
+function draw(n){for(let i=0;i<n&&deck.length;i++)hand.push(deck.pop())}
+function startGame(){
+  deck=makeDeck();hand=[];enemy=[];
+  lanes=[{p:[],e:[]},{p:[],e:[]},{p:[],e:[]}];
+  pl=9;el=9;en=1;sel=-1;over=false;round=1;
+  draw(5);for(let i=0;i<5;i++)enemy.push(deck.pop());
+  document.getElementById('title').classList.add('hidden');
+  document.getElementById('end').classList.add('hidden');
+  msg('Your move!');render();
+}
+function msg(t){document.getElementById('msg').textContent=t}
+function power(cards){
+  let t=cards.reduce((a,c)=>a+c.v,0);const counts={};
+  cards.forEach(c=>counts[c.s]=(counts[c.s]||0)+1);
+  Object.values(counts).forEach(n=>{if(n>1)t+=2*(n-1)});
+  return t;
+}
+function cardHTML(c,cls,idx){
+  const click=idx===undefined?'':`onclick="sel=${idx};render()"`;
+  const label=c.special?c.special:c.v;
+  return `<span class="card ${cls} ${idx===sel?'sel':''}" style="border-top:8px solid ${c.c}" ${click}>${c.i} ${label}<small>${c.s}</small></span>`;
+}
+function render(){
+  document.getElementById('round').textContent='Round '+round;
+  document.getElementById('plives').textContent='You '+'❤️'.repeat(Math.max(pl,0));
+  document.getElementById('elives').textContent='Rival '+'🖤'.repeat(Math.max(el,0));
+  document.getElementById('energy').textContent='⚡ Energy '+en;
+  document.getElementById('deck').textContent='🂠 Deck '+deck.length;
+  document.getElementById('lanes').innerHTML=lanes.map((l,i)=>
+    `<div class="lane" onclick="play(${i})"><h3>Lane ${i+1} — You ${power(l.p)} vs Rival ${power(l.e)}</h3>`+
+    `<div>${l.e.map(c=>cardHTML(c,'enemy')).join('')||'—'}</div><hr>`+
+    `<div>${l.p.map(c=>cardHTML(c,'')).join('')||'—'}</div></div>`).join('');
+  document.getElementById('hand').innerHTML=hand.map((c,i)=>cardHTML(c,'',i)).join('')||'No cards';
+}
+function aiTurn(){
+  if(!enemy.length)return;
+  const nap=enemy.find(c=>c.special==='Nap');
+  if(el<=3&&nap){enemy.splice(enemy.indexOf(nap),1);el=Math.min(9,el+2);msg('Rival used Nap and healed.');return}
+  const normals=enemy.filter(c=>!c.special).sort((a,b)=>b.v-a.v);
+  if(!normals.length){enemy.pop();return}
+  const card=normals[0];enemy.splice(enemy.indexOf(card),1);
+  let lane=0;lanes.forEach((l,i)=>{if(power(l.e)<power(lanes[lane].e))lane=i});
+  lanes[lane].e.push(card);
+  msg('Rival played '+card.v+' '+card.s+' to lane '+(lane+1)+'.');
+}
+function play(lane){
+  if(over||sel<0)return;
+  const c=hand[sel];
+  if(c.special){
+    if(en<1){msg('Need 1 energy for a special. Discard first.');return}
+    en--;hand.splice(sel,1);sel=-1;
+    if(c.special==='Nap')pl=Math.min(9,pl+2);
+    if(c.special==='Zoomies')draw(2);
+    if(c.special==='Hairball'&&enemy.length)enemy.splice(Math.floor(Math.random()*enemy.length),1);
+    if(c.special==='Scratch'){
+      let best=null;
+      lanes.forEach(l=>l.e.forEach(x=>{if(!best||x.v>best.c.v)best={l,c:x}}));
+      if(best)best.l.e.splice(best.l.e.indexOf(best.c),1);
+    }
+    msg('You used '+c.special+'!');aiTurn();render();return;
+  }
+  hand.splice(sel,1);sel=-1;lanes[lane].p.push(c);aiTurn();
+  if(deck.length)draw(1);
+  render();
+}
+function discardSel(){
+  if(sel<0){msg('Select a card first.');return}
+  hand.splice(sel,1);sel=-1;en++;draw(1);aiTurn();render();
+}
+function endGame(win,text){
+  over=true;
+  document.getElementById('endTitle').textContent=win?'🏆 You win!':'💀 Rival wins';
+  document.getElementById('endText').textContent=text;
+  document.getElementById('end').classList.remove('hidden');
+}
+function pass(){
+  if(over)return;
+  while(enemy.length&&Math.random()<.8)aiTurn();
+  const p=lanes.reduce((a,l)=>a+power(l.p),0);
+  const e=lanes.reduce((a,l)=>a+power(l.e),0);
+  const d=p-e;
+  if(d>0)el-=d;else pl+=d;
+  msg('Round resolved: You '+p+' vs Rival '+e+'. '+(d>0?'Rival loses '+d+' lives!':d<0?'You lose '+(-d)+' lives!':'Tie — no damage.'));
+  lanes=[{p:[],e:[]},{p:[],e:[]},{p:[],e:[]}];
+  round++;en=Math.min(en+1,3);
+  draw(Math.max(0,5-hand.length));
+  while(enemy.length<5&&deck.length)enemy.push(deck.pop());
+  render();
+  if(el<=0)endGame(true,'The rival cat is out of lives. Champion of the Nine Lives Duel!');
+  else if(pl<=0)endGame(false,'Your nine lives are gone. Restart and take revenge.');
+  else if(!deck.length&&!hand.length&&!enemy.length)
+    endGame(pl>=el,pl>el?'You win on remaining lives!':pl<el?'Rival wins on remaining lives.':'A draw — both cats keep their pride.');
+}
+startGame();
+document.getElementById('title').classList.remove('hidden');
+const shot=new URLSearchParams(location.search).get('shot');
+if(shot==='table'){startGame();sel=0;play(0);sel=0;play(1)}
+if(shot==='win'){startGame();el=0;render();endGame(true,'The rival cat is out of lives. Champion of the Nine Lives Duel!')}
+if(shot==='loss'){startGame();pl=0;render();endGame(false,'Your nine lives are gone. Restart and take revenge.')}
+</script></body></html>
